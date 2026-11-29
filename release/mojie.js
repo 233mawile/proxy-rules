@@ -8,6 +8,109 @@ var DEFAULT_PROXY_NAME_BLACKLIST = [
   "\u5173\u6CE8",
   "\u8BA2\u9605"
 ];
+var OWN_RULES_BASE_URL = "https://raw.githubusercontent.com/233mawile/proxy-rules/main/rules";
+var LOYALSOLDIER_BASE_URL = "https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release";
+var ADBLOCK_RULES_REJECT_URL = "https://gcore.jsdelivr.net/gh/217heidai/adblockfilters@main/rules/adblockmihomo.yaml";
+var DEFAULT_DNS_CONFIG = {
+  enable: true,
+  listen: "0.0.0.0:53",
+  "enhanced-mode": "fake-ip",
+  "fake-ip-range": "198.18.0.1/16",
+  "default-nameserver": ["119.29.29.29", "223.5.5.5", "223.6.6.6"],
+  nameserver: ["https://doh.pub/dns-query", "https://dns.alidns.com/dns-query"],
+  "fake-ip-filter": [
+    "*.lan",
+    "*.localdomain",
+    "*.example",
+    "*.invalid",
+    "*.localhost",
+    "*.test",
+    "*.local",
+    "*.home.arpa",
+    "time.*.com",
+    "time.*.gov",
+    "time.*.edu.cn",
+    "time.*.apple.com",
+    "time1.*.com",
+    "time2.*.com",
+    "time3.*.com",
+    "time4.*.com",
+    "time5.*.com",
+    "time6.*.com",
+    "time7.*.com",
+    "ntp.*.com",
+    "ntp1.*.com",
+    "ntp2.*.com",
+    "ntp3.*.com",
+    "ntp4.*.com",
+    "ntp5.*.com",
+    "ntp6.*.com",
+    "ntp7.*.com",
+    "*.time.edu.cn",
+    "*.ntp.org.cn",
+    "+.pool.ntp.org",
+    "time1.cloud.tencent.com",
+    "music.163.com",
+    "*.music.163.com",
+    "*.126.net",
+    "musicapi.taihe.com",
+    "music.taihe.com",
+    "songsearch.kugou.com",
+    "trackercdn.kugou.com",
+    "*.kuwo.cn",
+    "api-jooxtt.sanook.com",
+    "api.joox.com",
+    "joox.com",
+    "y.qq.com",
+    "*.y.qq.com",
+    "streamoc.music.tc.qq.com",
+    "mobileoc.music.tc.qq.com",
+    "isure.stream.qqmusic.qq.com",
+    "dl.stream.qqmusic.qq.com",
+    "aqqmusic.tc.qq.com",
+    "amobile.music.tc.qq.com",
+    "*.xiami.com",
+    "*.music.migu.cn",
+    "music.migu.cn",
+    "*.msftconnecttest.com",
+    "*.msftncsi.com",
+    "msftconnecttest.com",
+    "msftncsi.com",
+    "localhost.ptlogin2.qq.com",
+    "localhost.sec.qq.com",
+    "+.srv.nintendo.net",
+    "+.stun.playstation.net",
+    "xbox.*.microsoft.com",
+    "xnotify.xboxlive.com",
+    "+.battlenet.com.cn",
+    "+.wotgame.cn",
+    "+.wggames.cn",
+    "+.wowsgame.cn",
+    "+.wargaming.net",
+    "proxy.golang.org",
+    "stun.*.*",
+    "stun.*.*.*",
+    "+.stun.*.*",
+    "+.stun.*.*.*",
+    "+.stun.*.*.*.*",
+    "heartbeat.belkin.com",
+    "*.linksys.com",
+    "*.linksyssmartwifi.com",
+    "*.router.asus.com",
+    "mesu.apple.com",
+    "swscan.apple.com",
+    "swquery.apple.com",
+    "swdownload.apple.com",
+    "swcdn.apple.com",
+    "swdist.apple.com",
+    "lens.l.google.com",
+    "stun.l.google.com",
+    "+.nflxvideo.net",
+    "*.square-enix.com",
+    "*.finalfantasyxiv.com",
+    "*.ffxiv.com"
+  ]
+};
 function isNamedProxy(proxy) {
   return typeof proxy === "object" && proxy !== null && typeof proxy.name === "string" && proxy.name.length > 0;
 }
@@ -25,12 +128,168 @@ function extractProxyNames(config, options = {}) {
   ].filter(isNonEmptyString);
   return proxies.filter(isNamedProxy).map((proxy) => proxy.name).filter((proxyName) => !isBlacklistedProxyName(proxyName, blacklist));
 }
+function buildProxyGroups(proxyNames) {
+  return [
+    {
+      name: "Proxy",
+      type: "select",
+      proxies: [...proxyNames]
+    },
+    {
+      name: "AI",
+      type: "select",
+      proxies: ["Proxy", ...proxyNames]
+    },
+    {
+      name: "RC",
+      type: "select",
+      proxies: ["Proxy", ...proxyNames]
+    },
+    {
+      name: "CN",
+      type: "select",
+      proxies: ["DIRECT", "Proxy", ...proxyNames]
+    },
+    {
+      name: "Others",
+      type: "select",
+      proxies: ["DIRECT", "Proxy", ...proxyNames]
+    }
+  ];
+}
+function buildRuleProviders() {
+  return {
+    AiDomain: {
+      type: "http",
+      behavior: "classical",
+      format: "text",
+      url: `${OWN_RULES_BASE_URL}/ai.list`,
+      path: "./ruleset/AiDomain.list",
+      interval: 86400
+    },
+    RcDomain: {
+      type: "http",
+      behavior: "classical",
+      format: "text",
+      url: `${OWN_RULES_BASE_URL}/rc.list`,
+      path: "./ruleset/RcDomain.list",
+      interval: 86400
+    },
+    ExternalSteamCnDomain: {
+      type: "http",
+      behavior: "classical",
+      format: "text",
+      url: `${OWN_RULES_BASE_URL}/externalSteamCN.list`,
+      path: "./ruleset/ExternalSteamCnDomain.list",
+      interval: 86400
+    },
+    applications: {
+      type: "http",
+      behavior: "classical",
+      url: `${LOYALSOLDIER_BASE_URL}/applications.txt`,
+      path: "./ruleset/applications.yaml",
+      interval: 86400
+    },
+    private: {
+      type: "http",
+      behavior: "domain",
+      url: `${LOYALSOLDIER_BASE_URL}/private.txt`,
+      path: "./ruleset/private.yaml",
+      interval: 86400
+    },
+    reject: {
+      type: "http",
+      behavior: "domain",
+      url: ADBLOCK_RULES_REJECT_URL,
+      path: "./ruleset/reject.yaml",
+      interval: 86400
+    },
+    icloud: {
+      type: "http",
+      behavior: "domain",
+      url: `${LOYALSOLDIER_BASE_URL}/icloud.txt`,
+      path: "./ruleset/icloud.yaml",
+      interval: 86400
+    },
+    apple: {
+      type: "http",
+      behavior: "domain",
+      url: `${LOYALSOLDIER_BASE_URL}/apple.txt`,
+      path: "./ruleset/apple.yaml",
+      interval: 86400
+    },
+    google: {
+      type: "http",
+      behavior: "domain",
+      url: `${LOYALSOLDIER_BASE_URL}/google.txt`,
+      path: "./ruleset/google.yaml",
+      interval: 86400
+    },
+    proxy: {
+      type: "http",
+      behavior: "domain",
+      url: `${LOYALSOLDIER_BASE_URL}/proxy.txt`,
+      path: "./ruleset/proxy.yaml",
+      interval: 86400
+    },
+    direct: {
+      type: "http",
+      behavior: "domain",
+      url: `${LOYALSOLDIER_BASE_URL}/direct.txt`,
+      path: "./ruleset/direct.yaml",
+      interval: 86400
+    },
+    lancidr: {
+      type: "http",
+      behavior: "ipcidr",
+      url: `${LOYALSOLDIER_BASE_URL}/lancidr.txt`,
+      path: "./ruleset/lancidr.yaml",
+      interval: 86400
+    },
+    cncidr: {
+      type: "http",
+      behavior: "ipcidr",
+      url: `${LOYALSOLDIER_BASE_URL}/cncidr.txt`,
+      path: "./ruleset/cncidr.yaml",
+      interval: 86400
+    },
+    telegramcidr: {
+      type: "http",
+      behavior: "ipcidr",
+      url: `${LOYALSOLDIER_BASE_URL}/telegramcidr.txt`,
+      path: "./ruleset/telegramcidr.yaml",
+      interval: 86400
+    }
+  };
+}
+function buildRules() {
+  return [
+    "RULE-SET,AiDomain,AI",
+    "RULE-SET,RcDomain,RC",
+    "RULE-SET,ExternalSteamCnDomain,DIRECT",
+    "RULE-SET,applications,DIRECT",
+    "DOMAIN,clash.razord.top,DIRECT",
+    "DOMAIN,yacd.haishan.me,DIRECT",
+    "RULE-SET,private,DIRECT",
+    "RULE-SET,reject,REJECT",
+    "RULE-SET,icloud,CN",
+    "RULE-SET,apple,CN",
+    "RULE-SET,google,Proxy",
+    "RULE-SET,proxy,Proxy",
+    "RULE-SET,direct,CN",
+    "RULE-SET,lancidr,DIRECT",
+    "RULE-SET,cncidr,CN",
+    "RULE-SET,telegramcidr,Proxy",
+    "GEOIP,LAN,DIRECT",
+    "GEOIP,CN,CN",
+    "MATCH,Others"
+  ];
+}
 
 // subtrans/mojie.js
+var AUTO = "Auto";
 var NO_HK_AUTO = "NoHK-Auto";
 var GPT_AUTO = "GPT-Auto";
-var CHATGPT_GROUP = "ChatGPT";
-var GEMINI_GROUP = "Gemini";
 var HK_PATTERN = /香港|🇭🇰|hong[ -]?kong|\bHK(?=\b|\d)/i;
 var GPT_PATTERN = /gpt/i;
 var INFO_NODE_BLACKLIST = ["\u5269\u4F59\u6D41\u91CF", "\u5957\u9910\u5230\u671F", "\u8FC7\u6EE4\u6389"];
@@ -45,35 +304,50 @@ function buildAutoGroup(name, candidates) {
     lazy: true
   };
 }
-function process(config) {
-  const groups = Array.isArray(config["proxy-groups"]) ? config["proxy-groups"] : [];
-  const chatgpt = groups.find((group) => group.name === CHATGPT_GROUP);
-  const proxyNames = extractProxyNames(config, { blacklist: INFO_NODE_BLACKLIST });
-  if (!chatgpt || proxyNames.length === 0) {
-    return config;
-  }
-  const baseChoices = (chatgpt.proxies ?? []).filter(
-    (name) => name !== NO_HK_AUTO && name !== GPT_AUTO
-  );
-  const aiChoices = [GPT_AUTO, NO_HK_AUTO, ...baseChoices];
+function buildMojieProxyGroups(proxyNames) {
   const noHkProxies = proxyNames.filter((name) => !HK_PATTERN.test(name));
   const gptProxies = noHkProxies.filter((name) => GPT_PATTERN.test(name));
-  const nextGroups = groups.map((group) => {
-    if (group.name === CHATGPT_GROUP || group.name === GEMINI_GROUP) {
-      return { ...group, type: "select", proxies: [...aiChoices] };
+  const selectors = buildProxyGroups(proxyNames).map((group) => {
+    const manual = group.proxies ?? [];
+    if (group.name === "AI") {
+      return {
+        ...group,
+        proxies: [GPT_AUTO, NO_HK_AUTO, ...manual],
+        "default-selected": GPT_AUTO
+      };
     }
-    return group;
+    return {
+      ...group,
+      proxies: [AUTO, ...manual],
+      "default-selected": group.name === "Proxy" ? AUTO : manual[0]
+    };
   });
+  return [
+    ...selectors,
+    buildAutoGroup(AUTO, proxyNames),
+    buildAutoGroup(NO_HK_AUTO, noHkProxies),
+    buildAutoGroup(GPT_AUTO, gptProxies)
+  ];
+}
+function process(config) {
+  const proxyNames = extractProxyNames(config, { blacklist: INFO_NODE_BLACKLIST });
+  if (proxyNames.length === 0) {
+    return config;
+  }
   return {
     ...config,
-    "proxy-groups": [
-      ...nextGroups,
-      buildAutoGroup(NO_HK_AUTO, noHkProxies),
-      buildAutoGroup(GPT_AUTO, gptProxies)
-    ]
+    "unified-delay": true,
+    dns: DEFAULT_DNS_CONFIG,
+    "proxy-groups": buildMojieProxyGroups(proxyNames),
+    "rule-providers": {
+      ...config["rule-providers"] ?? {},
+      ...buildRuleProviders()
+    },
+    rules: buildRules()
   };
 }
 export {
+  AUTO,
   GPT_AUTO,
   NO_HK_AUTO,
   process as default

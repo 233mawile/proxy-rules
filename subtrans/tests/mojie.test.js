@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import process, { GPT_AUTO, NO_HK_AUTO } from "../mojie.js";
+import { DEFAULT_DNS_CONFIG } from "../common.js";
+import process, { AUTO, GPT_AUTO, NO_HK_AUTO } from "../mojie.js";
 
 const base = () => ({
   proxies: [
@@ -14,37 +15,97 @@ const base = () => ({
     { name: "节点选择", type: "select", proxies: ["自动选择", "香港-优化"] },
     { name: "ChatGPT", type: "select", proxies: ["节点选择", "新加坡-优化-GPT"] },
     { name: "Gemini", type: "select", proxies: ["节点选择"] },
-    { name: "谷歌服务", type: "select", proxies: ["节点选择", "香港-优化", "日本-优化"] },
   ],
+  "rule-providers": {
+    old: {
+      type: "http",
+      behavior: "domain",
+      format: "text",
+      url: "https://example.com/old.txt",
+      path: "./ruleset/old.yaml",
+      interval: 86400,
+    },
+  },
   rules: ["DOMAIN-SUFFIX,gemini.google.com,Gemini", "MATCH,节点选择"],
 });
 
 describe("mojie processor", () => {
-  it("adds NoHK-Auto and GPT-Auto groups for ChatGPT and Gemini without changing Google", () => {
+  it("uses shared rules and DNS while building Auto, NoHK-Auto, and GPT-Auto groups", () => {
     const config = base();
     const result = process(config);
-    const groups = result["proxy-groups"];
-    const aiChoices = [GPT_AUTO, NO_HK_AUTO, "节点选择", "新加坡-优化-GPT"];
+    const validProxies = [
+      "香港-优化",
+      "香港HK-HY2",
+      "新加坡-优化-GPT",
+      "美国LA-优化-GPT",
+      "日本-优化",
+    ];
 
-    expect(groups.find((g) => g.name === "ChatGPT").proxies).toEqual(aiChoices);
-    expect(groups.find((g) => g.name === "Gemini").proxies).toEqual(aiChoices);
-    expect(groups.find((g) => g.name === "谷歌服务")).toEqual(
-      config["proxy-groups"].find((g) => g.name === "谷歌服务"),
-    );
-    expect(groups.find((g) => g.name === NO_HK_AUTO)).toMatchObject({
-      type: "url-test",
-      proxies: ["新加坡-优化-GPT", "美国LA-优化-GPT", "日本-优化"],
+    expect(result).toMatchObject({
+      proxies: config.proxies,
+      "unified-delay": true,
+      dns: DEFAULT_DNS_CONFIG,
+      "proxy-groups": [
+        {
+          name: "Proxy",
+          type: "select",
+          proxies: [AUTO, ...validProxies],
+          "default-selected": AUTO,
+        },
+        {
+          name: "AI",
+          type: "select",
+          proxies: [GPT_AUTO, NO_HK_AUTO, "Proxy", ...validProxies],
+          "default-selected": GPT_AUTO,
+        },
+        {
+          name: "RC",
+          type: "select",
+          proxies: [AUTO, "Proxy", ...validProxies],
+          "default-selected": "Proxy",
+        },
+        {
+          name: "CN",
+          type: "select",
+          proxies: [AUTO, "DIRECT", "Proxy", ...validProxies],
+          "default-selected": "DIRECT",
+        },
+        {
+          name: "Others",
+          type: "select",
+          proxies: [AUTO, "DIRECT", "Proxy", ...validProxies],
+          "default-selected": "DIRECT",
+        },
+        {
+          name: AUTO,
+          type: "url-test",
+          proxies: validProxies,
+        },
+        {
+          name: NO_HK_AUTO,
+          type: "url-test",
+          proxies: ["新加坡-优化-GPT", "美国LA-优化-GPT", "日本-优化"],
+        },
+        {
+          name: GPT_AUTO,
+          type: "url-test",
+          proxies: ["新加坡-优化-GPT", "美国LA-优化-GPT"],
+        },
+      ],
     });
-    expect(groups.find((g) => g.name === GPT_AUTO)).toMatchObject({
-      type: "url-test",
-      proxies: ["新加坡-优化-GPT", "美国LA-优化-GPT"],
-    });
-    expect(groups[0]).toEqual(config["proxy-groups"][0]);
-    expect(result.rules).toBe(config.rules);
+    expect(result["rule-providers"].old).toEqual(config["rule-providers"].old);
+    expect(result["rule-providers"].AiDomain).toBeDefined();
+    expect(result["rule-providers"].google).toBeDefined();
+    expect(result.rules[0]).toBe("RULE-SET,AiDomain,AI");
+    expect(result.rules).toContain("RULE-SET,google,Proxy");
   });
 
-  it("returns the original config without a ChatGPT group", () => {
-    const config = { ...base(), "proxy-groups": [] };
+  it("returns the original config when all proxies are filtered out", () => {
+    const config = {
+      ...base(),
+      proxies: [{ name: "剩余流量：54 GB", type: "ss" }],
+    };
+
     expect(process(config)).toBe(config);
   });
 });
