@@ -304,16 +304,42 @@ function buildAutoGroup(name, candidates) {
     lazy: true
   };
 }
-function buildMojieProxyGroups(proxyNames) {
+var DEFAULT_SG_NAME = "SG-Micro-\u843D\u5730";
+function buildRelayProxy(vars) {
+  const server = vars?.sg_host?.trim();
+  const password = vars?.sg_pass?.trim();
+  if (!server || !password) {
+    return null;
+  }
+  const parsedPort = Number(vars?.sg_port);
+  const port = Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535 ? parsedPort : 443;
+  return {
+    name: vars?.sg_name?.trim() || DEFAULT_SG_NAME,
+    type: "ss",
+    server,
+    port,
+    cipher: vars?.sg_cipher?.trim() || "2022-blake3-aes-128-gcm",
+    password,
+    udp: true,
+    "dialer-proxy": AUTO
+  };
+}
+function buildMojieProxyGroups(proxyNames, relayProxyName = null) {
   const noHkProxies = proxyNames.filter((name) => !HK_PATTERN.test(name));
   const gptProxies = noHkProxies.filter((name) => GPT_PATTERN.test(name));
   const selectors = buildProxyGroups(proxyNames).map((group) => {
     const manual = group.proxies ?? [];
     if (group.name === "AI") {
+      const aiProxies = [
+        ...relayProxyName ? [relayProxyName] : [],
+        GPT_AUTO,
+        NO_HK_AUTO,
+        ...noHkProxies
+      ];
       return {
         ...group,
-        proxies: [GPT_AUTO, NO_HK_AUTO, ...manual],
-        "default-selected": GPT_AUTO
+        proxies: aiProxies,
+        "default-selected": relayProxyName ?? GPT_AUTO
       };
     }
     return {
@@ -329,16 +355,18 @@ function buildMojieProxyGroups(proxyNames) {
     buildAutoGroup(GPT_AUTO, gptProxies)
   ];
 }
-function process(config) {
+function process(config, context) {
   const proxyNames = extractProxyNames(config, { blacklist: INFO_NODE_BLACKLIST });
   if (proxyNames.length === 0) {
     return config;
   }
+  const relayProxy = buildRelayProxy(context?.vars);
   return {
     ...config,
+    ...relayProxy ? { proxies: [relayProxy, ...config.proxies ?? []] } : {},
     "unified-delay": true,
     dns: DEFAULT_DNS_CONFIG,
-    "proxy-groups": buildMojieProxyGroups(proxyNames),
+    "proxy-groups": buildMojieProxyGroups(proxyNames, relayProxy?.name ?? null),
     "rule-providers": {
       ...config["rule-providers"] ?? {},
       ...buildRuleProviders()
@@ -348,6 +376,7 @@ function process(config) {
 }
 export {
   AUTO,
+  DEFAULT_SG_NAME,
   GPT_AUTO,
   NO_HK_AUTO,
   process as default

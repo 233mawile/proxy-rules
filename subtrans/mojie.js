@@ -48,23 +48,65 @@ function buildAutoGroup(name, candidates) {
   };
 }
 
+/** Default name for the optional Shadowsocks relay landing node. */
+export const DEFAULT_SG_NAME = "SG-Micro-落地";
+
+/**
+ * Builds an optional Shadowsocks relay proxy from request variables.
+ *
+ * @param {Record<string, string> | undefined} vars
+ * @returns {import("subtrans/types").ShadowsocksProxy | null}
+ */
+function buildRelayProxy(vars) {
+  const server = vars?.sg_host?.trim();
+  const password = vars?.sg_pass?.trim();
+
+  if (!server || !password) {
+    return null;
+  }
+
+  const parsedPort = Number(vars?.sg_port);
+  const port =
+    Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535
+      ? parsedPort
+      : 443;
+
+  return {
+    name: vars?.sg_name?.trim() || DEFAULT_SG_NAME,
+    type: "ss",
+    server,
+    port,
+    cipher: vars?.sg_cipher?.trim() || "2022-blake3-aes-128-gcm",
+    password,
+    udp: true,
+    "dialer-proxy": AUTO,
+  };
+}
+
 /**
  * Builds Mojie's traffic selectors backed by Auto, NoHK-Auto, and GPT-Auto.
  *
  * @param {string[]} proxyNames
+ * @param {string | null} [relayProxyName]
  * @returns {ProxyGroup[]}
  */
-function buildMojieProxyGroups(proxyNames) {
+function buildMojieProxyGroups(proxyNames, relayProxyName = null) {
   const noHkProxies = proxyNames.filter((name) => !HK_PATTERN.test(name));
   const gptProxies = noHkProxies.filter((name) => GPT_PATTERN.test(name));
 
   const selectors = buildProxyGroups(proxyNames).map((group) => {
     const manual = group.proxies ?? [];
     if (group.name === "AI") {
+      const aiProxies = [
+        ...(relayProxyName ? [relayProxyName] : []),
+        GPT_AUTO,
+        NO_HK_AUTO,
+        ...noHkProxies,
+      ];
       return {
         ...group,
-        proxies: [GPT_AUTO, NO_HK_AUTO, ...manual],
-        "default-selected": GPT_AUTO,
+        proxies: aiProxies,
+        "default-selected": relayProxyName ?? GPT_AUTO,
       };
     }
 
@@ -89,18 +131,23 @@ function buildMojieProxyGroups(proxyNames) {
  *
  * @type {import("subtrans/types").Processor}
  */
-export default function process(config) {
+export default function process(config, context) {
   const proxyNames = extractProxyNames(config, { blacklist: INFO_NODE_BLACKLIST });
 
   if (proxyNames.length === 0) {
     return config;
   }
 
+  const relayProxy = buildRelayProxy(context?.vars);
+
   return {
     ...config,
+    ...(relayProxy
+      ? { proxies: [relayProxy, ...(config.proxies ?? [])] }
+      : {}),
     "unified-delay": true,
     dns: DEFAULT_DNS_CONFIG,
-    "proxy-groups": buildMojieProxyGroups(proxyNames),
+    "proxy-groups": buildMojieProxyGroups(proxyNames, relayProxy?.name ?? null),
     "rule-providers": {
       ...(config["rule-providers"] ?? {}),
       ...buildRuleProviders(),

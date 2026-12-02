@@ -55,7 +55,13 @@ describe("mojie processor", () => {
         {
           name: "AI",
           type: "select",
-          proxies: [GPT_AUTO, NO_HK_AUTO, "Proxy", ...validProxies],
+          proxies: [
+            GPT_AUTO,
+            NO_HK_AUTO,
+            "新加坡-优化-GPT",
+            "美国LA-优化-GPT",
+            "日本-优化",
+          ],
           "default-selected": GPT_AUTO,
         },
         {
@@ -98,6 +104,46 @@ describe("mojie processor", () => {
     expect(result["rule-providers"].google).toBeDefined();
     expect(result.rules[0]).toBe("RULE-SET,AiDomain,AI");
     expect(result.rules).toContain("RULE-SET,google,Proxy");
+  });
+
+  it("injects SG relay proxy and prioritizes it in AI group when sg vars are provided", () => {
+    const config = base();
+    const result = process(config, {
+      vars: {
+        sg_host: "34.2.140.19",
+        sg_port: "443",
+        sg_pass: "secret==",
+      },
+    });
+
+    expect(result.proxies[0]).toEqual({
+      name: "SG-Micro-落地",
+      type: "ss",
+      server: "34.2.140.19",
+      port: 443,
+      cipher: "2022-blake3-aes-128-gcm",
+      password: "secret==",
+      udp: true,
+      "dialer-proxy": AUTO,
+    });
+
+    const aiGroup = result["proxy-groups"].find((g) => g.name === "AI");
+    expect(aiGroup).toEqual({
+      name: "AI",
+      type: "select",
+      proxies: [
+        "SG-Micro-落地",
+        GPT_AUTO,
+        NO_HK_AUTO,
+        "新加坡-优化-GPT",
+        "美国LA-优化-GPT",
+        "日本-优化",
+      ],
+      "default-selected": "SG-Micro-落地",
+    });
+
+    const autoGroup = result["proxy-groups"].find((g) => g.name === AUTO);
+    expect(autoGroup.proxies).not.toContain("SG-Micro-落地");
   });
 
   it("returns the original config when all proxies are filtered out", () => {
