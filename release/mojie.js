@@ -304,8 +304,9 @@ function buildAutoGroup(name, candidates) {
     lazy: true
   };
 }
-var DEFAULT_SG_NAME = "SG-Micro-\u843D\u5730";
-function buildRelayProxy(vars) {
+var DEFAULT_SG_NAME = "\u4EE3\u7406\u5C0F\u9E21\u{1F424}";
+var APAC_PATTERN = /香港|🇭🇰|hong[ -]?kong|\bHK(?=\b|\d)|新加坡|🇸🇬|singapore|\bSG(?=\b|\d)|台湾|🇹🇼|taiwan|\bTW(?=\b|\d)|日本|🇯🇵|japan|\bJP(?=\b|\d)/i;
+function buildRelayConfig(vars, proxyNames) {
   const server = vars?.sg_host?.trim();
   const password = vars?.sg_pass?.trim();
   if (!server || !password) {
@@ -313,25 +314,31 @@ function buildRelayProxy(vars) {
   }
   const parsedPort = Number(vars?.sg_port);
   const port = Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535 ? parsedPort : 443;
-  return {
-    name: vars?.sg_name?.trim() || DEFAULT_SG_NAME,
+  const cipher = vars?.sg_cipher?.trim() || "2022-blake3-aes-128-gcm";
+  const groupName = vars?.sg_name?.trim() || DEFAULT_SG_NAME;
+  const apacProxies = proxyNames.filter((name) => APAC_PATTERN.test(name));
+  const frontCandidates = apacProxies.length > 0 ? apacProxies : proxyNames;
+  const proxies = frontCandidates.map((frontName) => ({
+    name: `${groupName}-${frontName}`,
     type: "ss",
     server,
     port,
-    cipher: vars?.sg_cipher?.trim() || "2022-blake3-aes-128-gcm",
+    cipher,
     password,
     udp: true,
-    "dialer-proxy": AUTO
-  };
+    "dialer-proxy": frontName
+  }));
+  return { groupName, proxies };
 }
-function buildMojieProxyGroups(proxyNames, relayProxyName = null) {
+function buildMojieProxyGroups(proxyNames, relayConfig = null) {
   const noHkProxies = proxyNames.filter((name) => !HK_PATTERN.test(name));
   const gptProxies = noHkProxies.filter((name) => GPT_PATTERN.test(name));
+  const relayGroupName = relayConfig?.groupName ?? null;
   const selectors = buildProxyGroups(proxyNames).map((group) => {
     const manual = group.proxies ?? [];
     if (group.name === "AI") {
       const aiProxies = [
-        ...relayProxyName ? [relayProxyName] : [],
+        ...relayGroupName ? [relayGroupName] : [],
         GPT_AUTO,
         NO_HK_AUTO,
         ...noHkProxies
@@ -339,7 +346,7 @@ function buildMojieProxyGroups(proxyNames, relayProxyName = null) {
       return {
         ...group,
         proxies: aiProxies,
-        "default-selected": relayProxyName ?? GPT_AUTO
+        "default-selected": relayGroupName ?? GPT_AUTO
       };
     }
     return {
@@ -350,6 +357,12 @@ function buildMojieProxyGroups(proxyNames, relayProxyName = null) {
   });
   return [
     ...selectors,
+    ...relayConfig ? [
+      buildAutoGroup(
+        relayConfig.groupName,
+        relayConfig.proxies.map((proxy) => proxy.name)
+      )
+    ] : [],
     buildAutoGroup(AUTO, proxyNames),
     buildAutoGroup(NO_HK_AUTO, noHkProxies),
     buildAutoGroup(GPT_AUTO, gptProxies)
@@ -360,13 +373,13 @@ function process(config, context) {
   if (proxyNames.length === 0) {
     return config;
   }
-  const relayProxy = buildRelayProxy(context?.vars);
+  const relayConfig = buildRelayConfig(context?.vars, proxyNames);
   return {
     ...config,
-    ...relayProxy ? { proxies: [relayProxy, ...config.proxies ?? []] } : {},
+    ...relayConfig ? { proxies: [...relayConfig.proxies, ...config.proxies ?? []] } : {},
     "unified-delay": true,
     dns: DEFAULT_DNS_CONFIG,
-    "proxy-groups": buildMojieProxyGroups(proxyNames, relayProxy?.name ?? null),
+    "proxy-groups": buildMojieProxyGroups(proxyNames, relayConfig),
     "rule-providers": {
       ...config["rule-providers"] ?? {},
       ...buildRuleProviders()

@@ -48,16 +48,22 @@ function buildAutoGroup(name, candidates) {
   };
 }
 
-/** Default name for the optional Shadowsocks relay landing node. */
-export const DEFAULT_SG_NAME = "SG-Micro-落地";
+/** Default name for the optional Shadowsocks relay auto-test group. */
+export const DEFAULT_SG_NAME = "代理小鸡🐤";
+
+/** Matches APAC front-proxy candidates (HK, SG, TW, JP) for low-latency SG relay. */
+const APAC_PATTERN =
+  /香港|🇭🇰|hong[ -]?kong|\bHK(?=\b|\d)|新加坡|🇸🇬|singapore|\bSG(?=\b|\d)|台湾|🇹🇼|taiwan|\bTW(?=\b|\d)|日本|🇯🇵|japan|\bJP(?=\b|\d)/i;
 
 /**
- * Builds an optional Shadowsocks relay proxy from request variables.
+ * Builds per-front-node Shadowsocks relay proxies and a url-test group name
+ * from request variables.
  *
  * @param {Record<string, string> | undefined} vars
- * @returns {import("subtrans/types").ShadowsocksProxy | null}
+ * @param {string[]} proxyNames
+ * @returns {{ groupName: string; proxies: import("subtrans/types").ShadowsocksProxy[] } | null}
  */
-function buildRelayProxy(vars) {
+function buildRelayConfig(vars, proxyNames) {
   const server = vars?.sg_host?.trim();
   const password = vars?.sg_pass?.trim();
 
@@ -70,35 +76,43 @@ function buildRelayProxy(vars) {
     Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535
       ? parsedPort
       : 443;
+  const cipher = vars?.sg_cipher?.trim() || "2022-blake3-aes-128-gcm";
+  const groupName = vars?.sg_name?.trim() || DEFAULT_SG_NAME;
 
-  return {
-    name: vars?.sg_name?.trim() || DEFAULT_SG_NAME,
+  const apacProxies = proxyNames.filter((name) => APAC_PATTERN.test(name));
+  const frontCandidates = apacProxies.length > 0 ? apacProxies : proxyNames;
+
+  const proxies = frontCandidates.map((frontName) => ({
+    name: `${groupName}-${frontName}`,
     type: "ss",
     server,
     port,
-    cipher: vars?.sg_cipher?.trim() || "2022-blake3-aes-128-gcm",
+    cipher,
     password,
     udp: true,
-    "dialer-proxy": AUTO,
-  };
+    "dialer-proxy": frontName,
+  }));
+
+  return { groupName, proxies };
 }
 
 /**
  * Builds Mojie's traffic selectors backed by Auto, NoHK-Auto, and GPT-Auto.
  *
  * @param {string[]} proxyNames
- * @param {string | null} [relayProxyName]
+ * @param {{ groupName: string; proxies: import("subtrans/types").ShadowsocksProxy[] } | null} [relayConfig]
  * @returns {ProxyGroup[]}
  */
-function buildMojieProxyGroups(proxyNames, relayProxyName = null) {
+function buildMojieProxyGroups(proxyNames, relayConfig = null) {
   const noHkProxies = proxyNames.filter((name) => !HK_PATTERN.test(name));
   const gptProxies = noHkProxies.filter((name) => GPT_PATTERN.test(name));
+  const relayGroupName = relayConfig?.groupName ?? null;
 
   const selectors = buildProxyGroups(proxyNames).map((group) => {
     const manual = group.proxies ?? [];
     if (group.name === "AI") {
       const aiProxies = [
-        ...(relayProxyName ? [relayProxyName] : []),
+        ...(relayGroupName ? [relayGroupName] : []),
         GPT_AUTO,
         NO_HK_AUTO,
         ...noHkProxies,
@@ -106,7 +120,7 @@ function buildMojieProxyGroups(proxyNames, relayProxyName = null) {
       return {
         ...group,
         proxies: aiProxies,
-        "default-selected": relayProxyName ?? GPT_AUTO,
+        "default-selected": relayGroupName ?? GPT_AUTO,
       };
     }
 
@@ -119,6 +133,14 @@ function buildMojieProxyGroups(proxyNames, relayProxyName = null) {
 
   return [
     ...selectors,
+    ...(relayConfig
+      ? [
+          buildAutoGroup(
+            relayConfig.groupName,
+            relayConfig.proxies.map((proxy) => proxy.name),
+          ),
+        ]
+      : []),
     buildAutoGroup(AUTO, proxyNames),
     buildAutoGroup(NO_HK_AUTO, noHkProxies),
     buildAutoGroup(GPT_AUTO, gptProxies),
@@ -138,16 +160,16 @@ export default function process(config, context) {
     return config;
   }
 
-  const relayProxy = buildRelayProxy(context?.vars);
+  const relayConfig = buildRelayConfig(context?.vars, proxyNames);
 
   return {
     ...config,
-    ...(relayProxy
-      ? { proxies: [relayProxy, ...(config.proxies ?? [])] }
+    ...(relayConfig
+      ? { proxies: [...relayConfig.proxies, ...(config.proxies ?? [])] }
       : {}),
     "unified-delay": true,
     dns: DEFAULT_DNS_CONFIG,
-    "proxy-groups": buildMojieProxyGroups(proxyNames, relayProxy?.name ?? null),
+    "proxy-groups": buildMojieProxyGroups(proxyNames, relayConfig),
     "rule-providers": {
       ...(config["rule-providers"] ?? {}),
       ...buildRuleProviders(),
