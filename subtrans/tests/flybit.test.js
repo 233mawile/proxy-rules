@@ -58,20 +58,17 @@ describe("flybit processor", () => {
       proxies: config.proxies,
       "unified-delay": true,
       "proxy-groups": [
-        { name: "Proxy", type: "select", proxies: ["Auto", "HK-Auto", "HK-01", "US-01"], "default-selected": "Auto" },
-        { name: "AI", type: "select", proxies: ["AI-Auto", "HK-Auto", "HK-01", "US-01"], "default-selected": "AI-Auto" },
-        { name: "RC", type: "select", proxies: ["Auto", "HK-Auto", "Proxy", "HK-01", "US-01"], "default-selected": "Proxy" },
+        { name: "Proxy", type: "select", proxies: ["Auto", "HK-Auto", "HK-01", "US-01"] },
+        { name: "AI", type: "select", proxies: ["AI-Auto", "HK-Auto", "HK-01", "US-01"] },
         {
           name: "CN",
           type: "select",
-          proxies: ["Auto", "HK-Auto", "DIRECT", "Proxy", "HK-01", "US-01"],
-          "default-selected": "DIRECT",
+          proxies: ["DIRECT", "Proxy", "Auto", "HK-Auto", "HK-01", "US-01"],
         },
         {
           name: "Others",
           type: "select",
-          proxies: ["Auto", "HK-Auto", "DIRECT", "Proxy", "HK-01", "US-01"],
-          "default-selected": "DIRECT",
+          proxies: ["Proxy", "DIRECT", "Auto", "HK-Auto", "HK-01", "US-01"],
         },
         { name: "Auto", type: "url-test", tolerance: 120, proxies: ["HK-Auto"] },
         { name: "AI-Auto", type: "fallback", proxies: ["REJECT"] },
@@ -79,7 +76,6 @@ describe("flybit processor", () => {
       ],
       rules: [
         "RULE-SET,AiDomain,AI",
-        "RULE-SET,RcDomain,RC",
         "RULE-SET,ExternalSteamCnDomain,DIRECT",
         "RULE-SET,applications,DIRECT",
         "DOMAIN,clash.razord.top,DIRECT",
@@ -103,7 +99,6 @@ describe("flybit processor", () => {
     expect(result["rule-providers"]).toMatchObject({
       old: config["rule-providers"].old,
       AiDomain: expect.any(Object),
-      RcDomain: expect.any(Object),
       applications: expect.any(Object),
       private: expect.any(Object),
       reject: expect.any(Object),
@@ -139,11 +134,15 @@ describe("flybit processor", () => {
     expect(find("JP-Auto")).toMatchObject({ tolerance: 80, proxies: ["JP01"] });
     expect(find("AI").proxies).not.toContain("Proxy");
     expect(find("AI").proxies).not.toContain("Auto");
-    for (const name of ["Proxy", "RC", "CN", "Others"]) {
-      expect(find(name).proxies.slice(0, 6)).toEqual([
-        "Auto", "HK-Auto", "SG-Auto", "TW-Auto", "PH-Auto", "JP-Auto",
-      ]);
-    }
+    expect(find("Proxy").proxies.slice(0, 6)).toEqual([
+      "Auto", "HK-Auto", "SG-Auto", "TW-Auto", "PH-Auto", "JP-Auto",
+    ]);
+    expect(find("CN").proxies.slice(0, 8)).toEqual([
+      "DIRECT", "Proxy", "Auto", "HK-Auto", "SG-Auto", "TW-Auto", "PH-Auto", "JP-Auto",
+    ]);
+    expect(find("Others").proxies.slice(0, 8)).toEqual([
+      "Proxy", "DIRECT", "Auto", "HK-Auto", "SG-Auto", "TW-Auto", "PH-Auto", "JP-Auto",
+    ]);
     expect(find("AI").proxies.slice(0, 6)).toEqual([
       "AI-Auto", "PH-Auto", "SG-Auto", "JP-Auto", "HK-Auto", "TW-Auto",
     ]);
@@ -157,7 +156,7 @@ describe("flybit processor", () => {
 
   it("omits missing regions and never falls back to unrelated countries", () => {
     const groups = process({ proxies: [{ name: "US01", type: "ss" }] })["proxy-groups"];
-    expect(groups.map((group) => group.name)).toEqual(["Proxy", "AI", "RC", "CN", "Others", "Auto", "AI-Auto"]);
+    expect(groups.map((group) => group.name)).toEqual(["Proxy", "AI", "CN", "Others", "Auto", "AI-Auto"]);
     expect(groups.find((group) => group.name === "Auto").proxies).toEqual(["REJECT"]);
     expect(groups.find((group) => group.name === "AI-Auto").proxies).toEqual(["REJECT"]);
   });

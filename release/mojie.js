@@ -141,11 +141,6 @@ function buildProxyGroups(proxyNames) {
       proxies: ["Proxy", ...proxyNames]
     },
     {
-      name: "RC",
-      type: "select",
-      proxies: ["Proxy", ...proxyNames]
-    },
-    {
       name: "CN",
       type: "select",
       proxies: ["DIRECT", "Proxy", ...proxyNames]
@@ -153,7 +148,7 @@ function buildProxyGroups(proxyNames) {
     {
       name: "Others",
       type: "select",
-      proxies: ["DIRECT", "Proxy", ...proxyNames]
+      proxies: ["Proxy", "DIRECT", ...proxyNames]
     }
   ];
 }
@@ -165,14 +160,6 @@ function buildRuleProviders() {
       format: "text",
       url: `${OWN_RULES_BASE_URL}/ai.list`,
       path: "./ruleset/AiDomain.list",
-      interval: 86400
-    },
-    RcDomain: {
-      type: "http",
-      behavior: "classical",
-      format: "text",
-      url: `${OWN_RULES_BASE_URL}/rc.list`,
-      path: "./ruleset/RcDomain.list",
       interval: 86400
     },
     ExternalSteamCnDomain: {
@@ -265,7 +252,6 @@ function buildRuleProviders() {
 function buildRules() {
   return [
     "RULE-SET,AiDomain,AI",
-    "RULE-SET,RcDomain,RC",
     "RULE-SET,ExternalSteamCnDomain,DIRECT",
     "RULE-SET,applications,DIRECT",
     "DOMAIN,clash.razord.top,DIRECT",
@@ -293,6 +279,13 @@ var GPT_AUTO = "GPT-Auto";
 var HK_PATTERN = /香港|🇭🇰|hong[ -]?kong|\bHK(?=\b|\d)/i;
 var GPT_PATTERN = /gpt/i;
 var INFO_NODE_BLACKLIST = ["\u5269\u4F59\u6D41\u91CF", "\u5957\u9910\u5230\u671F", "\u8FC7\u6EE4\u6389"];
+var TRAFFIC_INFO_PATTERN = /剩余流量/;
+function extractTrafficInfoNames(config) {
+  const proxies = Array.isArray(config?.proxies) ? config.proxies : [];
+  return proxies.filter(
+    (proxy) => typeof proxy === "object" && proxy !== null && typeof proxy.name === "string" && TRAFFIC_INFO_PATTERN.test(proxy.name)
+  ).map((proxy) => proxy.name);
+}
 function buildAutoGroup(name, candidates) {
   return {
     name,
@@ -330,7 +323,7 @@ function buildRelayConfig(vars, proxyNames) {
   }));
   return { groupName, proxies };
 }
-function buildMojieProxyGroups(proxyNames, relayConfig = null) {
+function buildMojieProxyGroups(proxyNames, relayConfig = null, trafficInfoNames = []) {
   const noHkProxies = proxyNames.filter((name) => !HK_PATTERN.test(name));
   const gptProxies = noHkProxies.filter((name) => GPT_PATTERN.test(name));
   const relayGroupName = relayConfig?.groupName ?? null;
@@ -345,14 +338,18 @@ function buildMojieProxyGroups(proxyNames, relayConfig = null) {
       ];
       return {
         ...group,
-        proxies: aiProxies,
-        "default-selected": relayGroupName ?? GPT_AUTO
+        proxies: aiProxies
+      };
+    }
+    if (group.name === "Proxy") {
+      return {
+        ...group,
+        proxies: [AUTO, ...trafficInfoNames, ...manual]
       };
     }
     return {
       ...group,
-      proxies: [AUTO, ...manual],
-      "default-selected": group.name === "Proxy" ? AUTO : manual[0]
+      proxies: [...manual.slice(0, 2), AUTO, ...manual.slice(2)]
     };
   });
   return [
@@ -374,12 +371,13 @@ function process(config, context) {
     return config;
   }
   const relayConfig = buildRelayConfig(context?.vars, proxyNames);
+  const trafficInfoNames = extractTrafficInfoNames(config);
   return {
     ...config,
     ...relayConfig ? { proxies: [...relayConfig.proxies, ...config.proxies ?? []] } : {},
     "unified-delay": true,
     dns: DEFAULT_DNS_CONFIG,
-    "proxy-groups": buildMojieProxyGroups(proxyNames, relayConfig),
+    "proxy-groups": buildMojieProxyGroups(proxyNames, relayConfig, trafficInfoNames),
     "rule-providers": {
       ...config["rule-providers"] ?? {},
       ...buildRuleProviders()

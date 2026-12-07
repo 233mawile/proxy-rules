@@ -141,11 +141,6 @@ function buildProxyGroups(proxyNames) {
       proxies: ["Proxy", ...proxyNames]
     },
     {
-      name: "RC",
-      type: "select",
-      proxies: ["Proxy", ...proxyNames]
-    },
-    {
       name: "CN",
       type: "select",
       proxies: ["DIRECT", "Proxy", ...proxyNames]
@@ -153,7 +148,7 @@ function buildProxyGroups(proxyNames) {
     {
       name: "Others",
       type: "select",
-      proxies: ["DIRECT", "Proxy", ...proxyNames]
+      proxies: ["Proxy", "DIRECT", ...proxyNames]
     }
   ];
 }
@@ -165,14 +160,6 @@ function buildRuleProviders() {
       format: "text",
       url: `${OWN_RULES_BASE_URL}/ai.list`,
       path: "./ruleset/AiDomain.list",
-      interval: 86400
-    },
-    RcDomain: {
-      type: "http",
-      behavior: "classical",
-      format: "text",
-      url: `${OWN_RULES_BASE_URL}/rc.list`,
-      path: "./ruleset/RcDomain.list",
       interval: 86400
     },
     ExternalSteamCnDomain: {
@@ -265,7 +252,6 @@ function buildRuleProviders() {
 function buildRules() {
   return [
     "RULE-SET,AiDomain,AI",
-    "RULE-SET,RcDomain,RC",
     "RULE-SET,ExternalSteamCnDomain,DIRECT",
     "RULE-SET,applications,DIRECT",
     "DOMAIN,clash.razord.top,DIRECT",
@@ -316,14 +302,24 @@ function buildFlybitProxyGroups(proxyNames) {
     return matches.length > 0 ? matches : ["REJECT"];
   }
   const selectors = buildProxyGroups(proxyNames).map((group) => {
-    const isAi = group.name === "AI";
-    const auto = isAi ? "AI-Auto" : "Auto";
-    const regions = isAi ? ["PH-Auto", "SG-Auto", "JP-Auto", "HK-Auto", "TW-Auto"] : AUTO_REGIONS.map(({ name }) => name);
-    const manual = isAi ? proxyNames : group.proxies ?? [];
+    if (group.name === "AI") {
+      const aiRegions = ["PH-Auto", "SG-Auto", "JP-Auto", "HK-Auto", "TW-Auto"].filter((name) => availableRegions.has(name));
+      return {
+        ...group,
+        proxies: ["AI-Auto", ...aiRegions, ...proxyNames]
+      };
+    }
+    const regions = AUTO_REGIONS.map(({ name }) => name).filter((name) => availableRegions.has(name));
+    const manual = group.proxies ?? [];
+    if (group.name === "Proxy") {
+      return {
+        ...group,
+        proxies: ["Auto", ...regions, ...manual]
+      };
+    }
     return {
       ...group,
-      proxies: [auto, ...regions.filter((name) => availableRegions.has(name)), ...manual],
-      "default-selected": group.name === "Proxy" || isAi ? auto : manual[0]
+      proxies: [...manual.slice(0, 2), "Auto", ...regions, ...manual.slice(2)]
     };
   });
   return [

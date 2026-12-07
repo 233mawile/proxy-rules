@@ -49,8 +49,7 @@ describe("mojie processor", () => {
         {
           name: "Proxy",
           type: "select",
-          proxies: [AUTO, ...validProxies],
-          "default-selected": AUTO,
+          proxies: [AUTO, "剩余流量：54 GB", ...validProxies],
         },
         {
           name: "AI",
@@ -62,25 +61,16 @@ describe("mojie processor", () => {
             "美国LA-优化-GPT",
             "日本-优化",
           ],
-          "default-selected": GPT_AUTO,
-        },
-        {
-          name: "RC",
-          type: "select",
-          proxies: [AUTO, "Proxy", ...validProxies],
-          "default-selected": "Proxy",
         },
         {
           name: "CN",
           type: "select",
-          proxies: [AUTO, "DIRECT", "Proxy", ...validProxies],
-          "default-selected": "DIRECT",
+          proxies: ["DIRECT", "Proxy", AUTO, ...validProxies],
         },
         {
           name: "Others",
           type: "select",
-          proxies: [AUTO, "DIRECT", "Proxy", ...validProxies],
-          "default-selected": "DIRECT",
+          proxies: ["Proxy", "DIRECT", AUTO, ...validProxies],
         },
         {
           name: AUTO,
@@ -187,7 +177,6 @@ describe("mojie processor", () => {
         "美国LA-优化-GPT",
         "日本-优化",
       ],
-      "default-selected": "代理小鸡🐤",
     });
 
     const autoGroup = result["proxy-groups"].find((g) => g.name === AUTO);

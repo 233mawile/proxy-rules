@@ -194,11 +194,6 @@ export function buildProxyGroups(proxyNames) {
       proxies: ["Proxy", ...proxyNames],
     },
     {
-      name: "RC",
-      type: "select",
-      proxies: ["Proxy", ...proxyNames],
-    },
-    {
       name: "CN",
       type: "select",
       proxies: ["DIRECT", "Proxy", ...proxyNames],
@@ -206,7 +201,7 @@ export function buildProxyGroups(proxyNames) {
     {
       name: "Others",
       type: "select",
-      proxies: ["DIRECT", "Proxy", ...proxyNames],
+      proxies: ["Proxy", "DIRECT", ...proxyNames],
     },
   ];
 }
@@ -222,14 +217,6 @@ export function buildRuleProviders() {
       format: "text",
       url: `${OWN_RULES_BASE_URL}/ai.list`,
       path: "./ruleset/AiDomain.list",
-      interval: 86400,
-    },
-    RcDomain: {
-      type: "http",
-      behavior: "classical",
-      format: "text",
-      url: `${OWN_RULES_BASE_URL}/rc.list`,
-      path: "./ruleset/RcDomain.list",
       interval: 86400,
     },
     ExternalSteamCnDomain: {
@@ -326,7 +313,6 @@ export function buildRuleProviders() {
 export function buildRules() {
   return [
     "RULE-SET,AiDomain,AI",
-    "RULE-SET,RcDomain,RC",
     "RULE-SET,ExternalSteamCnDomain,DIRECT",
     "RULE-SET,applications,DIRECT",
     "DOMAIN,clash.razord.top,DIRECT",

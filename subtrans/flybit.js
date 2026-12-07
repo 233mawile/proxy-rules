@@ -49,16 +49,29 @@ function buildFlybitProxyGroups(proxyNames) {
   }
 
   const selectors = buildProxyGroups(proxyNames).map((group) => {
-    const isAi = group.name === "AI";
-    const auto = isAi ? "AI-Auto" : "Auto";
-    const regions = isAi
-      ? ["PH-Auto", "SG-Auto", "JP-Auto", "HK-Auto", "TW-Auto"]
-      : AUTO_REGIONS.map(({ name }) => name);
-    const manual = isAi ? proxyNames : (group.proxies ?? []);
+    if (group.name === "AI") {
+      const aiRegions = ["PH-Auto", "SG-Auto", "JP-Auto", "HK-Auto", "TW-Auto"]
+        .filter((name) => availableRegions.has(name));
+      return {
+        ...group,
+        proxies: ["AI-Auto", ...aiRegions, ...proxyNames],
+      };
+    }
+
+    const regions = AUTO_REGIONS.map(({ name }) => name)
+      .filter((name) => availableRegions.has(name));
+    const manual = group.proxies ?? [];
+
+    if (group.name === "Proxy") {
+      return {
+        ...group,
+        proxies: ["Auto", ...regions, ...manual],
+      };
+    }
+
     return {
       ...group,
-      proxies: [auto, ...regions.filter((name) => availableRegions.has(name)), ...manual],
-      "default-selected": group.name === "Proxy" || isAi ? auto : manual[0],
+      proxies: [...manual.slice(0, 2), "Auto", ...regions, ...manual.slice(2)],
     };
   });
 

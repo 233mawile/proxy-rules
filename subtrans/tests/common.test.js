@@ -51,11 +51,10 @@ describe("extractProxyNames", () => {
 });
 
 describe("buildProxyGroups", () => {
-  it("builds the five local select groups in order", () => {
+  it("builds the four local select groups in order", () => {
     expect(buildProxyGroups(["HK-01", "JP-01"])).toEqual([
       { name: "Proxy", type: "select", proxies: ["HK-01", "JP-01"] },
       { name: "AI", type: "select", proxies: ["Proxy", "HK-01", "JP-01"] },
-      { name: "RC", type: "select", proxies: ["Proxy", "HK-01", "JP-01"] },
       {
         name: "CN",
         type: "select",
@@ -64,7 +63,7 @@ describe("buildProxyGroups", () => {
       {
         name: "Others",
         type: "select",
-        proxies: ["DIRECT", "Proxy", "HK-01", "JP-01"],
+        proxies: ["Proxy", "DIRECT", "HK-01", "JP-01"],
       },
     ]);
   });
@@ -184,13 +183,6 @@ describe("buildRuleProviders", () => {
         format: "text",
         url: "https://raw.githubusercontent.com/233mawile/proxy-rules/main/rules/ai.list",
       },
-      RcDomain: {
-        type: "http",
-        behavior: "classical",
-        format: "text",
-        path: "./ruleset/RcDomain.list",
-        url: "https://raw.githubusercontent.com/233mawile/proxy-rules/main/rules/rc.list",
-      },
       applications: {
         type: "http",
         behavior: "classical",
@@ -262,10 +254,9 @@ describe("buildRuleProviders", () => {
 });
 
 describe("buildRules", () => {
-  it("puts ai and rc rules ahead of whitelist rules and sends fallback to Others", () => {
+  it("puts ai rules ahead of whitelist rules and sends fallback to Others", () => {
     expect(buildRules()).toEqual([
       "RULE-SET,AiDomain,AI",
-      "RULE-SET,RcDomain,RC",
       "RULE-SET,ExternalSteamCnDomain,DIRECT",
       "RULE-SET,applications,DIRECT",
       "DOMAIN,clash.razord.top,DIRECT",

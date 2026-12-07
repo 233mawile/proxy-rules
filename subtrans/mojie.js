@@ -26,8 +26,30 @@ const HK_PATTERN = /香港|🇭🇰|hong[ -]?kong|\bHK(?=\b|\d)/i;
 /** Matches GPT-optimized node names. */
 const GPT_PATTERN = /gpt/i;
 
-/** Airport info pseudo-nodes that must not join proxy groups. */
+/** Airport info pseudo-nodes that must not join auto-test or routing groups. */
 const INFO_NODE_BLACKLIST = ["剩余流量", "套餐到期", "过滤掉"];
+
+/** Matches traffic-info pseudo-nodes kept visible inside the Proxy selector. */
+const TRAFFIC_INFO_PATTERN = /剩余流量/;
+
+/**
+ * Extracts traffic-info pseudo-node names from the raw proxy list.
+ *
+ * @param {ClashConfig} config
+ * @returns {string[]}
+ */
+function extractTrafficInfoNames(config) {
+  const proxies = Array.isArray(config?.proxies) ? config.proxies : [];
+  return proxies
+    .filter(
+      (proxy) =>
+        typeof proxy === "object" &&
+        proxy !== null &&
+        typeof proxy.name === "string" &&
+        TRAFFIC_INFO_PATTERN.test(proxy.name),
+    )
+    .map((proxy) => proxy.name);
+}
 
 /**
  * Builds a url-test group from candidate proxy names.
@@ -101,9 +123,10 @@ function buildRelayConfig(vars, proxyNames) {
  *
  * @param {string[]} proxyNames
  * @param {{ groupName: string; proxies: import("subtrans/types").ShadowsocksProxy[] } | null} [relayConfig]
+ * @param {string[]} [trafficInfoNames]
  * @returns {ProxyGroup[]}
  */
-function buildMojieProxyGroups(proxyNames, relayConfig = null) {
+function buildMojieProxyGroups(proxyNames, relayConfig = null, trafficInfoNames = []) {
   const noHkProxies = proxyNames.filter((name) => !HK_PATTERN.test(name));
   const gptProxies = noHkProxies.filter((name) => GPT_PATTERN.test(name));
   const relayGroupName = relayConfig?.groupName ?? null;
@@ -120,14 +143,19 @@ function buildMojieProxyGroups(proxyNames, relayConfig = null) {
       return {
         ...group,
         proxies: aiProxies,
-        "default-selected": relayGroupName ?? GPT_AUTO,
+      };
+    }
+
+    if (group.name === "Proxy") {
+      return {
+        ...group,
+        proxies: [AUTO, ...trafficInfoNames, ...manual],
       };
     }
 
     return {
       ...group,
-      proxies: [AUTO, ...manual],
-      "default-selected": group.name === "Proxy" ? AUTO : manual[0],
+      proxies: [...manual.slice(0, 2), AUTO, ...manual.slice(2)],
     };
   });
 
@@ -161,6 +189,7 @@ export default function process(config, context) {
   }
 
   const relayConfig = buildRelayConfig(context?.vars, proxyNames);
+  const trafficInfoNames = extractTrafficInfoNames(config);
 
   return {
     ...config,
@@ -169,7 +198,7 @@ export default function process(config, context) {
       : {}),
     "unified-delay": true,
     dns: DEFAULT_DNS_CONFIG,
-    "proxy-groups": buildMojieProxyGroups(proxyNames, relayConfig),
+    "proxy-groups": buildMojieProxyGroups(proxyNames, relayConfig, trafficInfoNames),
     "rule-providers": {
       ...(config["rule-providers"] ?? {}),
       ...buildRuleProviders(),
