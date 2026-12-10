@@ -43,6 +43,7 @@ export const DEFAULT_DNS_CONFIG = {
     "*.localhost",
     "*.test",
     "*.local",
+    "+.orb.local",
     "*.home.arpa",
     "time.*.com",
     "time.*.gov",
