@@ -87,6 +87,8 @@ describe("DEFAULT_DNS_CONFIG", () => {
         "*.test",
         "*.local",
         "+.orb.local",
+        "*.argotunnel.com",
+        "*.v2.argotunnel.com",
         "*.home.arpa",
         "time.*.com",
         "time.*.gov",
@@ -255,8 +257,9 @@ describe("buildRuleProviders", () => {
 });
 
 describe("buildRules", () => {
-  it("puts ai rules ahead of whitelist rules and sends fallback to Others", () => {
+  it("puts cloudflare tunnel direct bypass and ai rules ahead of whitelist rules and sends fallback to Others", () => {
     expect(buildRules()).toEqual([
+      "DOMAIN-SUFFIX,argotunnel.com,DIRECT",
       "RULE-SET,AiDomain,AI",
       "RULE-SET,ExternalSteamCnDomain,DIRECT",
       "RULE-SET,applications,DIRECT",

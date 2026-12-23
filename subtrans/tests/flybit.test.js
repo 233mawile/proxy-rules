@@ -75,6 +75,7 @@ describe("flybit processor", () => {
         { name: "HK-Auto", type: "url-test", tolerance: 40, proxies: ["HK-01"] },
       ],
       rules: [
+        "DOMAIN-SUFFIX,argotunnel.com,DIRECT",
         "RULE-SET,AiDomain,AI",
         "RULE-SET,ExternalSteamCnDomain,DIRECT",
         "RULE-SET,applications,DIRECT",

@@ -92,7 +92,10 @@ describe("mojie processor", () => {
     expect(result["rule-providers"].old).toEqual(config["rule-providers"].old);
     expect(result["rule-providers"].AiDomain).toBeDefined();
     expect(result["rule-providers"].google).toBeDefined();
-    expect(result.rules[0]).toBe("RULE-SET,AiDomain,AI");
+    expect(result.rules.slice(0, 2)).toEqual([
+      "DOMAIN-SUFFIX,argotunnel.com,DIRECT",
+      "RULE-SET,AiDomain,AI",
+    ]);
     expect(result.rules).toContain("RULE-SET,google,Proxy");
   });
 

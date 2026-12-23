@@ -26,7 +26,11 @@ var DEFAULT_DNS_CONFIG = {
     "*.localhost",
     "*.test",
     "*.local",
+    // OrbStack 本机容器域名（避免落入 Fake-IP 导致 Prometheus / VictoriaLogs 不可达）
     "+.orb.local",
+    // Cloudflare Tunnel 边缘域名（避免开 TUN 时 Fake-IP 干扰家宽直连隧道）
+    "*.argotunnel.com",
+    "*.v2.argotunnel.com",
     "*.home.arpa",
     "time.*.com",
     "time.*.gov",
@@ -252,6 +256,8 @@ function buildRuleProviders() {
 }
 function buildRules() {
   return [
+    // Cloudflare Tunnel 优先走家宽直连，与 fake-ip-filter 配合避免开 TUN 时被劫持
+    "DOMAIN-SUFFIX,argotunnel.com,DIRECT",
     "RULE-SET,AiDomain,AI",
     "RULE-SET,ExternalSteamCnDomain,DIRECT",
     "RULE-SET,applications,DIRECT",
